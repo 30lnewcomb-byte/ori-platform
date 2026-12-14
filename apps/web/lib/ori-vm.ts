@@ -145,6 +145,7 @@ export async function listOriVmFiles(path = '.', recursive = false) {
   if (typeof path !== 'string' || !path.trim() || path.length > 300 || path.split(/[\\/]/).includes('..')) {
     throw new Error('Invalid VM workspace path.')
   }
+  await ensureOriVmAwake()
   return request<{
     ok: boolean
     path: string
@@ -210,6 +211,7 @@ export async function readFromOriVm(path: string) {
     throw new Error('VM workspace paths cannot escape the workspace.')
   }
 
+  await ensureOriVmAwake()
   return request<{ ok: boolean; path: string; content: string; bytes?: number }>('/v1/files/read', {
     method: 'POST',
     body: JSON.stringify({ path }),
