@@ -7,6 +7,7 @@ const VM_API_KEY = process.env.ORI_VM_API_KEY?.trim()
 
 const VM_WAKE_TIMEOUT_MS = 75_000
 const MAX_OUTPUT = 12000
+const MAX_FILE_BYTES = 100_000
 
 let prewarmInFlight: Promise<{ status: string; service: string; version: string }> | null = null
 let lastSuccessfulPrewarmAt = 0
@@ -25,7 +26,6 @@ export function shouldPrewarmOriVm(intent: OriVmIntent) {
     (intent.action === 'execute' || intent.action === 'write_and_execute')
   )
 }
-const MAX_FILE_BYTES = 100_000
 
 function requireConfigured() {
   if (!VM_URL || !VM_API_KEY) {
@@ -35,6 +35,10 @@ function requireConfigured() {
 
 async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 30_000): Promise<T> {
   requireConfigured()
+  // A write or execution may have started a cold-start wake-up. Never race the
+  // authenticated request against that in-flight wake-up.
+  if (prewarmInFlight) await prewarmInFlight
+
   const response = await fetch(`${VM_URL}${path}`, {
     ...init,
     headers: {
@@ -91,26 +95,40 @@ export async function prewarmOriVm() {
   }
 }
 
+function startPrewarm() {
+  if (!prewarmInFlight && Date.now() - lastSuccessfulPrewarmAt >= PREWARM_COOLDOWN_MS) {
+    prewarmInFlight = prewarmOriVm()
+      .then((result) => {
+        lastSuccessfulPrewarmAt = Date.now()
+        return result
+      })
+      .finally(() => {
+        prewarmInFlight = null
+      })
+  }
+  return prewarmInFlight
+}
+
+export async function ensureOriVmAwake() {
+  const wake = startPrewarm()
+  if (wake) return wake
+  return { status: 'ready', service: 'ori-vm-runtime', version: 'cached-ready' }
+}
+
 export async function prewarmOriVmForIntent(intent: OriVmIntent) {
   if (!shouldPrewarmOriVm(intent)) {
     return { started: false as const, reason: 'speculative-or-non-vm-action' }
   }
 
-  if (!prewarmInFlight && Date.now() - lastSuccessfulPrewarmAt >= PREWARM_COOLDOWN_MS) {
-    prewarmInFlight = prewarmOriVm().then((result) => {
-      lastSuccessfulPrewarmAt = Date.now()
-      return result
-    }).finally(() => {
-      prewarmInFlight = null
-    })
-  }
-
+  const wake = startPrewarm()
   return {
     started: true as const,
-    wake: prewarmInFlight,
+    wake,
   }
 }
+
 export async function getOriVmStatus() {
+  await ensureOriVmAwake()
   return request<{
     service: string
     status: string
@@ -118,12 +136,35 @@ export async function getOriVmStatus() {
     workspace: string
     execution: string
     commands: string[]
+    workspace_usage?: { bytes: number; entries: number }
+    capabilities?: Record<string, unknown>
   }>('/v1/status')
 }
 
+export async function listOriVmFiles(path = '.', recursive = false) {
+  if (typeof path !== 'string' || !path.trim() || path.length > 300 || path.split(/[\\/]/).includes('..')) {
+    throw new Error('Invalid VM workspace path.')
+  }
+  return request<{
+    ok: boolean
+    path: string
+    recursive: boolean
+    entries: Array<{ path: string; type: 'file' | 'directory'; bytes?: number }>
+    truncated: boolean
+  }>('/v1/files/list', {
+    method: 'POST',
+    body: JSON.stringify({ path, recursive }),
+  })
+}
+
+const ALLOWED_VM_COMMANDS = new Set(['cat', 'echo', 'ls', 'pwd', 'python', 'python3'])
+
 export async function runInOriVm(command: string, args: string[] = [], timeoutSeconds = 10) {
-  if (prewarmInFlight) {
-    await prewarmInFlight.catch(() => undefined)
+  if (!ALLOWED_VM_COMMANDS.has(command)) {
+    throw new Error('That command is not available through Ori VM tools.')
+  }
+  if (!Array.isArray(args) || args.length > 32 || args.some((arg) => typeof arg !== 'string' || arg.length > 1000 || arg.includes('\0'))) {
+    throw new Error('Invalid VM command arguments.')
   }
 
   const data = await request<{
@@ -136,12 +177,13 @@ export async function runInOriVm(command: string, args: string[] = [], timeoutSe
     method: 'POST',
     body: JSON.stringify({
       command,
-      args: args.slice(0, 32),
+      args,
       timeout_seconds: Math.min(Math.max(timeoutSeconds, 1), 30),
     }),
   }, 90_000)
 
   return {
+    ok: data.ok,
     exitCode: data.exit_code,
     stdout: (data.stdout ?? '').slice(-MAX_OUTPUT),
     stderr: (data.stderr ?? '').slice(-MAX_OUTPUT),
@@ -150,7 +192,7 @@ export async function runInOriVm(command: string, args: string[] = [], timeoutSe
 }
 
 export async function writeToOriVm(path: string, content: string) {
-  if (!path || path.includes('..')) {
+  if (!path || path.length > 300 || path.split(/[\\/]/).includes('..')) {
     throw new Error('VM workspace paths cannot escape the workspace.')
   }
   if (Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) {
@@ -164,11 +206,11 @@ export async function writeToOriVm(path: string, content: string) {
 }
 
 export async function readFromOriVm(path: string) {
-  if (!path || path.includes('..')) {
+  if (!path || path.length > 300 || path.split(/[\\/]/).includes('..')) {
     throw new Error('VM workspace paths cannot escape the workspace.')
   }
 
-  return request<{ ok: boolean; path: string; content: string }>('/v1/files/read', {
+  return request<{ ok: boolean; path: string; content: string; bytes?: number }>('/v1/files/read', {
     method: 'POST',
     body: JSON.stringify({ path }),
   })
