@@ -16,6 +16,7 @@ const navigation = [
 export function SiteFrame({ children }: { children: ReactNode }) {
   return (
     <div className={styles.site}>
+      <a className={styles.skipLink} href="#main-content">Skip to content</a>
       <header className={styles.header}>
         <Link href="/" className={styles.wordmark} aria-label="Ori home">ORI<span> / </span></Link>
         <PublicSiteNavigation />
@@ -28,7 +29,7 @@ export function SiteFrame({ children }: { children: ReactNode }) {
           </SignUpButton>
         </div>
       </header>
-      {children}
+      <div id="main-content" tabIndex={-1}>{children}</div>
       <footer className={styles.footer}>
         <div className={styles.footerTop}>
           <Link href="/" className={styles.footerBrand}>ORI</Link>

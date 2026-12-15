@@ -20,11 +20,39 @@ export default async function HomePage() {
               <ActionLink href="/products" secondary>Explore Ori</ActionLink>
             </div>
           </div>
-          <div className={styles.heroAside} aria-label="Abstract Ori visual">
-            <div className={styles.heroAsideTop}><span>ORI / PLATFORM</span><span>01 — 03</span></div>
-            <div className={styles.heroOrb}><span>ORI</span></div>
-            <div className={styles.heroAsideBottom}>A calm workspace for curiosity, problem-solving, and making things happen.</div>
-          </div>
+          <aside className={styles.heroPath} aria-label="A typical path through Ori">
+            <div className={styles.heroPathHeader}>
+              <span>FROM QUESTION TO SOMETHING REAL</span>
+              <span>01 — 03</span>
+            </div>
+            <ol className={styles.heroPathList}>
+              <li className={styles.heroPathItem}>
+                <span className={styles.heroPathNumber}>01</span>
+                <div className={styles.heroPathCopy}>
+                  <strong>Ask</strong>
+                  <p>Bring a question, a rough idea, or a problem you want to solve.</p>
+                </div>
+                <span className={styles.heroPathArrow} aria-hidden="true">↗</span>
+              </li>
+              <li className={styles.heroPathItem}>
+                <span className={styles.heroPathNumber}>02</span>
+                <div className={styles.heroPathCopy}>
+                  <strong>Explore</strong>
+                  <p>Work through options and shape a direction worth pursuing.</p>
+                </div>
+                <span className={styles.heroPathArrow} aria-hidden="true">↗</span>
+              </li>
+              <li className={styles.heroPathItem}>
+                <span className={styles.heroPathNumber}>03</span>
+                <div className={styles.heroPathCopy}>
+                  <strong>Make</strong>
+                  <p>Turn the idea into code, a plan, or something you can share.</p>
+                </div>
+                <span className={styles.heroPathArrow} aria-hidden="true">↗</span>
+              </li>
+            </ol>
+            <p className={styles.heroPathFoot}>Conversation, code, and creative work stay close together.</p>
+          </aside>
         </section>
         <section className={styles.homeBand}>
           <div className={styles.bandInner}>
