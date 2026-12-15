@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { SignInButton, SignUpButton } from '@clerk/nextjs'
+import { PublicSiteNavigation } from './public-site-navigation'
 import styles from './public-site.module.css'
 
 const navigation = [
@@ -17,11 +18,7 @@ export function SiteFrame({ children }: { children: ReactNode }) {
     <div className={styles.site}>
       <header className={styles.header}>
         <Link href="/" className={styles.wordmark} aria-label="Ori home">ORI<span> / </span></Link>
-        <nav className={styles.navigation} aria-label="Main navigation">
-          {navigation.map((item) => (
-            <Link key={item.href} href={item.href}>{item.label}</Link>
-          ))}
-        </nav>
+        <PublicSiteNavigation />
         <div className={styles.headerActions}>
           <SignInButton mode="redirect" forceRedirectUrl="/chat">
             <button className={styles.textButton} type="button">Sign in</button>
