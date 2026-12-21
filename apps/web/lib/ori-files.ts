@@ -136,3 +136,23 @@ export async function saveUserGeneratedFile(
 
   return { id, name: safeName, size: bytes.byteLength, contentType }
 }
+
+
+export async function deleteUserStoredFile(userId: string, fileId: string) {
+  const file = await getUserFileRecord(userId, fileId)
+  if (!file) return false
+
+  if (file.storage_provider === 'neon-object-storage') {
+    if (file.object_key) await deleteNeonObject(file.object_key)
+    if (file.staging_object_key) await deleteNeonObject(file.staging_object_key)
+  } else if (file.blob_pathname) {
+    const { del } = await import('@vercel/blob')
+    await del(file.blob_pathname)
+  }
+
+  await db()`
+    DELETE FROM ori_files
+    WHERE id = ${fileId} AND user_id = ${userId}
+  `
+  return true
+}
