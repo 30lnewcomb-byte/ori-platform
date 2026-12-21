@@ -59,8 +59,19 @@ export async function readUserFileBytes(
 }
 
 
+export type OriVisionObject = {
+  label: string
+  score: number
+  box: { ymin: number; xmin: number; ymax: number; xmax: number }
+}
+
 export type OriVisionSummary = {
   predictions: Array<{ label: string; confidence: number }>
+  objects: OriVisionObject[]
+  detectorModel: string | null
+  objectDetectionAvailable: boolean
+  objectDetectionCompleted: boolean
+  limitations: string[]
 }
 
 export async function getUserFileVisionSummary(
@@ -73,22 +84,64 @@ export async function getUserFileVisionSummary(
   }
   if (!file.vision_summary || typeof file.vision_summary !== 'object') return null
 
-  const rawPredictions = (file.vision_summary as { predictions?: unknown }).predictions
-  if (!Array.isArray(rawPredictions)) return null
-  const predictions = rawPredictions.filter((item): item is { label: string; confidence: number } =>
-    Boolean(item) &&
-    typeof item === 'object' &&
-    typeof (item as { label?: unknown }).label === 'string' &&
-    typeof (item as { confidence?: unknown }).confidence === 'number' &&
-    Number.isFinite((item as { confidence: number }).confidence)
-  )
-  return predictions.length > 0 ? { predictions } : null
+  const raw = file.vision_summary as {
+    predictions?: unknown
+    objects?: unknown
+    detectorModel?: unknown
+    objectDetectionAvailable?: unknown
+    objectDetectionCompleted?: unknown
+    limitations?: unknown
+  }
+  const predictions = Array.isArray(raw.predictions)
+    ? raw.predictions.filter((item): item is { label: string; confidence: number } =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as { label?: unknown }).label === 'string' &&
+        (item as { label: string }).label.length <= 100 &&
+        typeof (item as { confidence?: unknown }).confidence === 'number' &&
+        Number.isFinite((item as { confidence: number }).confidence) &&
+        (item as { confidence: number }).confidence >= 0 &&
+        (item as { confidence: number }).confidence <= 1
+      ).slice(0, 5)
+    : []
+  if (predictions.length === 0) return null
+
+  const objects = Array.isArray(raw.objects)
+    ? raw.objects.filter((item): item is OriVisionObject => {
+        if (!item || typeof item !== 'object') return false
+        const value = item as { label?: unknown; score?: unknown; box?: unknown }
+        if (typeof value.label !== 'string' || value.label.length > 100 ||
+            typeof value.score !== 'number' || !Number.isFinite(value.score) ||
+            value.score < 0 || value.score > 1 ||
+            !value.box || typeof value.box !== 'object') return false
+        const box = value.box as Record<string, unknown>
+        const coordinates = [box.ymin, box.xmin, box.ymax, box.xmax]
+        if (!coordinates.every((coordinate) =>
+          typeof coordinate === 'number' && Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1
+        )) return false
+        return (box.ymin as number) < (box.ymax as number) &&
+          (box.xmin as number) < (box.xmax as number)
+      }).slice(0, 20)
+    : []
+
+  const limitations = Array.isArray(raw.limitations)
+    ? raw.limitations.filter((item): item is string => typeof item === 'string').slice(0, 8)
+    : []
+
+  return {
+    predictions,
+    objects,
+    detectorModel: typeof raw.detectorModel === 'string' ? raw.detectorModel.slice(0, 100) : null,
+    objectDetectionAvailable: raw.objectDetectionAvailable === true,
+    objectDetectionCompleted: raw.objectDetectionCompleted === true,
+    limitations,
+  }
 }
 
 export async function saveUserFileVisionSummary(
   userId: string,
   fileId: string,
-  summary: { predictions: Array<{ label: string; confidence: number }> },
+  summary: OriVisionSummary,
   model: string,
 ) {
   await ensureFileSchema()

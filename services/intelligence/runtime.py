@@ -117,7 +117,7 @@ def load_language_model() -> tuple[OriLanguageModel, OriTokenizer] | None:
 CORE_MODEL: OriCoreModel | None = None
 LANGUAGE_MODEL: tuple[OriLanguageModel, OriTokenizer] | None = None
 SPECIALIZED_WORKERS: dict[str, LoadedWorker] = {}
-VISION_BUNDLE: tuple[Any, dict[int, str]] | None = None
+VISION_BUNDLE: dict[str, Any] | None = None
 _MODEL_LOAD_LOCK = Lock()
 _MODEL_LOAD_STARTED = False
 
@@ -465,6 +465,8 @@ def status(_: None = Depends(require_api_key)) -> dict[str, Any]:
         "language_model_id": "ori-small" if LANGUAGE_MODEL is not None else None,
         "vision_model_loaded": VISION_BUNDLE is not None,
         "vision_model_id": "mobilenet-v3-small-imagenet" if VISION_BUNDLE is not None else None,
+        "object_detection_model_loaded": bool(VISION_BUNDLE and VISION_BUNDLE.get("detector") is not None),
+        "object_detection_model_id": "efficientdet-lite0-coco" if VISION_BUNDLE and VISION_BUNDLE.get("detector") is not None else None,
         "workers_loaded": sorted(SPECIALIZED_WORKERS),
     }
 
@@ -496,6 +498,15 @@ def models(_: None = Depends(require_api_key)) -> dict[str, Any]:
             "status": "ready" if VISION_BUNDLE is not None else "registered",
             "trained_on": "ImageNet pretrained weights",
             "limitations": ["No OCR", "No object localization", "No face identification"],
+        },
+        {
+            "id": "ori-object-detector",
+            "version": APP_VERSION,
+            "framework": "tensorflow",
+            "task": "COCO object detection with normalized bounding boxes",
+            "status": "ready" if VISION_BUNDLE and VISION_BUNDLE.get("detector") is not None else "registered",
+            "trained_on": "COCO 2017",
+            "limitations": ["COCO object categories only", "Approximate normalized boxes", "No physical dimension measurement"],
         },
         {
             "id": "ori-coder",

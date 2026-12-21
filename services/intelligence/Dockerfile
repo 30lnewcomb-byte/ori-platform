@@ -39,9 +39,9 @@ RUN python tensorflow_core/train_specialists.py \
     --code-epochs 10 \
     --cad-epochs 10
 
-# Prepare a separate pretrained vision classifier at build time. Inference
-# uses only these local weights; no network download happens for user uploads.
+# Prepare local image classification and object-detection weights at build time.
+# Runtime uploads are processed only against these local artifacts.
 RUN python tensorflow_core/prepare_vision.py --output-dir artifacts/ori-vision
-RUN python -c "from tensorflow_core.vision import load_vision_bundle; assert load_vision_bundle('artifacts/ori-vision') is not None"
+RUN python -c "from tensorflow_core.vision import load_vision_bundle; bundle = load_vision_bundle('artifacts/ori-vision'); assert bundle is not None and bundle.get('detector') is not None"
 EXPOSE 8000
 CMD ["sh", "start.sh"]
