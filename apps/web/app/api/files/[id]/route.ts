@@ -22,7 +22,11 @@ export async function GET(
 
   try {
     const { file, bytes } = await readUserFileBytes(userId, id, false)
-    return new Response(bytes, {
+    const body = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer
+    return new Response(body, {
       headers: {
         'Content-Type': file.content_type || 'application/octet-stream',
         'Content-Length': String(bytes.byteLength),
