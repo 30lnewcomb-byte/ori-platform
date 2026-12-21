@@ -1,10 +1,19 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import FileAttachmentControl, { type UploadedAttachment } from '../../components/file-attachment-control'
+
+type AttachmentMetadata = {
+  id: string
+  name: string
+  size: number
+  contentType: string
+}
 
 type Message = {
   role: 'user' | 'assistant'
   content: string
+  attachments?: AttachmentMetadata[]
 }
 
 type Conversation = {
@@ -141,6 +150,8 @@ export default function ChatClient() {
   const [currentChatId, setCurrentChatId] = useState('')
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pendingAttachments, setPendingAttachments] = useState<UploadedAttachment[]>([])
+  const [fileUploading, setFileUploading] = useState(false)
   const [error, setError] = useState('')
   const [historyReady, setHistoryReady] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -351,24 +362,51 @@ export default function ChatClient() {
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const content = value.trim()
-    if (!content || busy) return
+    const draftContent = value.trim()
+    if ((!draftContent && pendingAttachments.length === 0) || busy || fileUploading) return
 
-    const command = content.toLowerCase()
-
-    if (command === '/newchat') {
+    const command = draftContent.toLowerCase()
+    if (pendingAttachments.length === 0 && command === '/newchat') {
       openNewChat()
       return
     }
 
-    if (command === '/history') {
+    if (pendingAttachments.length === 0 && command === '/history') {
       runHistoryCommand()
       return
     }
 
-    const nextMessages = [...messages, { role: 'user' as const, content }]
+    const attachmentContext = pendingAttachments.map((attachment) => {
+      const heading = '[Attached file: ' + attachment.name + ']'
+      return attachment.extractedText
+        ? heading + '\\n' + attachment.extractedText
+        : heading + ' The file is stored, but its contents could not be extracted automatically.'
+    }).join('\\n\\n')
+    const content = [draftContent || 'Please review the attached file(s).', attachmentContext]
+      .filter(Boolean)
+      .join('\\n\\n')
+    if (content.length > 12_000) {
+      setError('That message is too large. Remove a file or shorten the message.')
+      return
+    }
+
+    const messageAttachments = pendingAttachments.map(({ id, name, size, contentType }) => ({
+      id,
+      name,
+      size,
+      contentType,
+    }))
+    const nextMessages = [
+      ...messages,
+      {
+        role: 'user' as const,
+        content,
+        ...(messageAttachments.length > 0 ? { attachments: messageAttachments } : {}),
+      },
+    ]
     setMessages(nextMessages)
     setValue('')
+    setPendingAttachments([])
     setError('')
     setBusy(true)
 
@@ -449,6 +487,13 @@ export default function ChatClient() {
                   </button>
                 </div>
               )}
+              <FileAttachmentControl
+                attachments={pendingAttachments}
+                onChange={setPendingAttachments}
+                onError={setError}
+                onUploadingChange={setFileUploading}
+                disabled={busy || fileUploading}
+              />
               <textarea
                 ref={textareaRef}
                 id="prompt"
@@ -465,7 +510,7 @@ export default function ChatClient() {
                   }
                 }}
               />
-              <button type="submit" className="sendButton" aria-label="Send message" disabled={busy || !value.trim()}>
+              <button type="submit" className="sendButton" aria-label="Send message" disabled={busy || fileUploading || (!value.trim() && pendingAttachments.length === 0)}>
                 ↑
               </button>
             </form>
@@ -477,7 +522,18 @@ export default function ChatClient() {
               {messages.map((message, index) => (
                 <div className={'messageRow ' + message.role} key={message.role + '-' + index}>
                   {message.role === 'user' ? (
-                    <div className="userMessage">{message.content}</div>
+                    <div className="userMessage">
+                      {message.content}
+                      {message.attachments?.length ? (
+                        <div className="messageAttachments">
+                          {message.attachments.map((attachment) => (
+                            <a key={attachment.id} href={'/api/files/' + encodeURIComponent(attachment.id)} target="_blank" rel="noreferrer">
+                              ↗ {attachment.name}
+                            </a>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
                   ) : (
                     <div className="oriMessage"><span className="messageLabel">ORI</span>{message.content}</div>
                   )}
@@ -506,6 +562,13 @@ export default function ChatClient() {
                   </button>
                 </div>
               )}
+              <FileAttachmentControl
+                attachments={pendingAttachments}
+                onChange={setPendingAttachments}
+                onError={setError}
+                onUploadingChange={setFileUploading}
+                disabled={busy}
+              />
               <textarea
                 ref={textareaRef}
                 id="prompt"
