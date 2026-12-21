@@ -379,7 +379,7 @@ export default function ChatClient() {
     const attachmentContext = pendingAttachments.map((attachment) => {
       const heading = '[Attached file: ' + attachment.name + ']'
       return attachment.extractedText
-        ? heading + '\\n' + attachment.extractedText
+        ? heading + '\n' + attachment.extractedText
         : heading + ' The file is stored, but its contents could not be extracted automatically.'
     }).join('\\n\\n')
     const content = [draftContent || 'Please review the attached file(s).', attachmentContext]
