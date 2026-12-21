@@ -28,7 +28,7 @@ export async function GET(
       WHERE id = ${id} AND user_id = ${userId}
       LIMIT 1
     `
-    const file = rows[0] as { blob_pathname: string; name: string; content_type: string } | undefined
+    const file = (Array.isArray(rows) ? rows[0] : undefined) as { blob_pathname: string; name: string; content_type: string } | undefined
     if (!file) {
       return NextResponse.json({ error: 'File not found.' }, { status: 404 })
     }
