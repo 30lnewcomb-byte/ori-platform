@@ -41,8 +41,8 @@ export async function GET(
     let body: ReadableStream<Uint8Array>
     if (file.blob_pathname) {
       const blob = await get(file.blob_pathname, { access: 'private' })
-      if (!blob) {
-        return NextResponse.json({ error: 'Stored file could not be found.' }, { status: 404 })
+      if (!blob?.stream) {
+        return NextResponse.json({ error: 'Stored file could not be found or has no readable content.' }, { status: 404 })
       }
       body = blob.stream
     } else if (file.content_base64) {
