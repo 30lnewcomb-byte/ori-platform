@@ -319,20 +319,42 @@ export async function POST(request: Request) {
       )
     }
 
-    const latestUserMessage = [...messages].reverse().find((message) => message.role === 'user')
-    const fileContext: string[] = []
-    const attachments = latestUserMessage?.attachments ?? []
-    if (attachments.length > 3) {
-      return NextResponse.json({ error: 'A message can contain at most three attachments.', code: 'TOO_MANY_ATTACHMENTS' }, { status: 400 })
+    const attachmentCandidates = messages.flatMap((message, messageIndex) =>
+      message.role === 'user'
+        ? (message.attachments ?? []).map((attachment) => ({ messageIndex, attachment }))
+        : []
+    )
+    const selectedAttachments: Array<{ messageIndex: number; attachment: AttachmentMetadata }> = []
+    const seenAttachmentIds = new Set<string>()
+    for (const candidate of [...attachmentCandidates].reverse()) {
+      if (seenAttachmentIds.has(candidate.attachment.id)) continue
+      seenAttachmentIds.add(candidate.attachment.id)
+      selectedAttachments.push(candidate)
+      if (selectedAttachments.length >= 3) break
+    }
+    selectedAttachments.reverse()
+
+    const fileContextByMessage = new Map<number, string[]>()
+    const addFileContext = (messageIndex: number, value: string) => {
+      const current = fileContextByMessage.get(messageIndex) ?? []
+      current.push(value)
+      fileContextByMessage.set(messageIndex, current)
     }
 
-    for (const attachment of attachments) {
-      const { file, bytes } = await readUserFileBytes(userId, attachment.id, true)
+    for (const candidate of selectedAttachments) {
+      const { messageIndex, attachment } = candidate
+      const file = await getUserFileRecord(userId, attachment.id)
+      if (!file || file.status !== 'ready') {
+        addFileContext(messageIndex, '[A previously attached file is no longer available to this account. Do not infer its contents.]')
+        continue
+      }
+
       const extension = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : ''
       const imageMime = IMAGE_MIME_BY_EXTENSION[extension]
       if (imageMime) {
         let visionSummary = await getUserFileVisionSummary(userId, attachment.id)
         if (!visionSummary?.predictions?.length) {
+          const { bytes } = await readUserFileBytes(userId, attachment.id, true)
           const visionResponse = await fetch(`${INTELLIGENCE_URL}/v1/vision/recognize`, {
             method: 'POST',
             headers: {
@@ -356,38 +378,53 @@ export async function POST(request: Request) {
               { status: visionResponse.status === 503 ? 503 : 422 },
             )
           }
-          visionSummary = { predictions: visionData.predictions }
+          visionSummary = {
+            predictions: visionData.predictions.filter((item: unknown) =>
+              isRecord(item) &&
+              typeof item.label === 'string' &&
+              typeof item.confidence === 'number' &&
+              Number.isFinite(item.confidence)
+            ),
+          }
           await saveUserFileVisionSummary(userId, attachment.id, visionSummary, String(visionData.model || 'unknown'))
         }
         const predictions = visionSummary.predictions.slice(0, 5).map((item) =>
           `${String(item.label).slice(0, 100)} (score ${Number(item.confidence).toFixed(3)})`
         )
-        fileContext.push(
+        addFileContext(
+          messageIndex,
           `[Image analysis for ${file.name}: These are the vision model's top whole-image classification predictions, not a guaranteed caption: ${predictions.join('; ')}. This classifier does not provide OCR, object locations, identity, or physical measurements.]`,
         )
       } else if (TEXT_FILE_EXTENSIONS.has(extension)) {
+        const { bytes } = await readUserFileBytes(userId, attachment.id, true)
         try {
           const extracted = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-          if (!extracted.includes('\0')) {
-            fileContext.push(`[Verified uploaded text file: ${file.name}]\n${extracted.slice(0, 2400)}`)
+          if (!extracted.includes('\\0')) {
+            addFileContext(messageIndex, `[Verified uploaded text file: ${file.name}]\\n${extracted.slice(0, 2400)}`)
           } else {
-            fileContext.push(`[Uploaded file ${file.name} was stored, but it is binary and was not read as text.]`)
+            addFileContext(messageIndex, `[Uploaded file ${file.name} was stored, but it is binary and was not read as text.]`)
           }
         } catch {
-          fileContext.push(`[Uploaded file ${file.name} was stored, but its text encoding could not be read.]`)
+          addFileContext(messageIndex, `[Uploaded file ${file.name} was stored, but its text encoding could not be read.]`)
         }
       } else {
-        fileContext.push(`[Uploaded file ${file.name} was stored. Its format is not yet parsed by Ori's current file reader. Do not infer its contents from its filename.]`)
+        addFileContext(
+          messageIndex,
+          `[Uploaded file ${file.name} was stored. Its format is not yet parsed by Ori's current file reader. Do not infer its contents from its filename.]`,
+        )
       }
     }
 
-    if (fileContext.length > 0) {
-      const latestIndex = workingMessages.map((message) => message.role).lastIndexOf('user')
-      if (latestIndex >= 0) {
-        workingMessages[latestIndex] = {
-          ...workingMessages[latestIndex],
-          content: [workingMessages[latestIndex].content, ...fileContext].join('\n\n').slice(0, 24_000),
-        }
+    for (const [messageIndex, context] of fileContextByMessage.entries()) {
+      const modelMessageIndex = 1 + messages
+        .slice(0, messageIndex)
+        .filter((message) => message.role !== 'system')
+        .length
+      const target = workingMessages[modelMessageIndex]
+      if (!target) continue
+      workingMessages[modelMessageIndex] = {
+        ...target,
+        content: [target.content, ...context].join('\\n\\n').slice(0, 24_000),
       }
     }
 
