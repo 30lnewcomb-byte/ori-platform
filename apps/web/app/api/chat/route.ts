@@ -245,7 +245,10 @@ export async function POST(request: Request) {
         typeof message.content === 'string' &&
         message.content.trim().length > 0 &&
         message.content.length <= 12_000
-      ).slice(-24)
+      ).slice(-24).map((message) => ({
+        role: message.role,
+        content: message.content,
+      }))
     : []
   if (!messages.length) return NextResponse.json({ error: 'At least one message is required.', code: 'INVALID_MESSAGES' }, { status: 400 })
 
