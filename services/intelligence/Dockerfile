@@ -38,5 +38,10 @@ RUN python tensorflow_core/train_specialists.py \
     --output-root artifacts \
     --code-epochs 10 \
     --cad-epochs 10
+
+# Prepare a separate pretrained vision classifier at build time. Inference
+# uses only these local weights; no network download happens for user uploads.
+RUN python tensorflow_core/prepare_vision.py --output-dir artifacts/ori-vision
+RUN python -c "from tensorflow_core.vision import load_vision_bundle; assert load_vision_bundle('artifacts/ori-vision') is not None"
 EXPOSE 8000
 CMD ["sh", "start.sh"]
