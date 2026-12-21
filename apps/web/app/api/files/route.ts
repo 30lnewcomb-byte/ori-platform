@@ -8,6 +8,7 @@ export const runtime = 'nodejs'
 
 const MAX_FILE_BYTES = 3.5 * 1024 * 1024
 const MAX_EXTRACTED_CHARS = 2400
+const MAX_DATABASE_STORAGE_PER_USER = 50 * 1024 * 1024
 const ALLOWED_EXTENSIONS = new Set([
   'txt', 'md', 'csv', 'json', 'yaml', 'yml',
   'py', 'js', 'ts', 'tsx', 'jsx', 'html', 'css', 'sql',
@@ -48,14 +49,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Sign in required.', code: 'UNAUTHORIZED' }, { status: 401 })
   }
 
-  const hasBlobOidc = Boolean(process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN)
-  const hasBlobToken = Boolean(process.env.BLOB_READ_WRITE_TOKEN)
-  if (!hasBlobOidc && !hasBlobToken) {
-    return NextResponse.json(
-      { error: 'Private file storage is not connected to Ori Platform yet.', code: 'FILE_STORAGE_NOT_CONFIGURED' },
-      { status: 503 },
-    )
-  }
 
   let form: FormData
   try {
@@ -86,21 +79,50 @@ export async function POST(request: Request) {
 
   const contentType = file.type || 'application/octet-stream'
   const extractedText = await extractText(file, extension)
+  const fileBytes = await file.arrayBuffer()
   const id = randomUUID()
   const pathname = `users/${userId}/uploads/${id}-${name}`
+  const hasBlobOidc = Boolean(process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN)
+  const hasBlobToken = Boolean(process.env.BLOB_READ_WRITE_TOKEN)
+  const useBlob = hasBlobOidc || hasBlobToken
 
   let blob: Awaited<ReturnType<typeof put>> | null = null
   try {
-    blob = await put(pathname, file, {
-      access: 'private',
-      addRandomSuffix: true,
-    })
-
     await ensureFileSchema()
     const sql = db()
+    let blobPathname: string | null = null
+    let contentBase64: string | null = null
+
+    if (useBlob) {
+      blob = await put(pathname, new Uint8Array(fileBytes), {
+        access: 'private',
+        addRandomSuffix: true,
+      })
+      blobPathname = blob.pathname
+    } else {
+      const usageRows = await sql`
+        SELECT COALESCE(SUM(size), 0)::bigint AS used_bytes
+        FROM ori_files
+        WHERE user_id = ${userId} AND content_base64 IS NOT NULL
+      `
+      const usage = Array.isArray(usageRows)
+        ? Number((usageRows[0] as { used_bytes?: string | number } | undefined)?.used_bytes ?? 0)
+        : 0
+      if (!Number.isFinite(usage) || usage + file.size > MAX_DATABASE_STORAGE_PER_USER) {
+        return NextResponse.json(
+          {
+            error: 'Your private database file allowance is full. Connect a private Vercel Blob store to increase file capacity.',
+            code: 'DATABASE_FILE_QUOTA_EXCEEDED',
+          },
+          { status: 413 },
+        )
+      }
+      contentBase64 = Buffer.from(fileBytes).toString('base64')
+    }
+
     await sql`
-      INSERT INTO ori_files (id, user_id, blob_pathname, name, content_type, size)
-      VALUES (${id}, ${userId}, ${blob.pathname}, ${name}, ${contentType}, ${file.size})
+      INSERT INTO ori_files (id, user_id, blob_pathname, content_base64, name, content_type, size)
+      VALUES (${id}, ${userId}, ${blobPathname}, ${contentBase64}, ${name}, ${contentType}, ${file.size})
     `
 
     return NextResponse.json({
@@ -109,6 +131,7 @@ export async function POST(request: Request) {
       size: file.size,
       contentType,
       extractedText,
+      storage: useBlob ? 'private-blob' : 'private-database',
     })
   } catch (error) {
     if (blob) {
@@ -120,7 +143,7 @@ export async function POST(request: Request) {
     }
     console.error('Ori file upload failed:', error)
     return NextResponse.json(
-      { error: 'Ori could not store that file. Check that private file storage is connected.' , code: 'FILE_UPLOAD_FAILED' },
+      { error: 'Ori could not store that file. Please try again.', code: 'FILE_UPLOAD_FAILED' },
       { status: 503 },
     )
   }
