@@ -2,22 +2,65 @@ import { auth } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server'
 import { db, ensureConversationSchema } from '../../../../lib/db'
 
+type Attachment = {
+  id: string
+  name: string
+  size: number
+  contentType: string
+}
+
 type Message = {
   role: 'user' | 'assistant'
   content: string
+  attachments?: Attachment[]
 }
 
 function cleanMessages(value: unknown): Message[] | null {
   if (!Array.isArray(value) || value.length > 200) return null
-  const messages = value.filter(
-    (message): message is Message =>
-      !!message &&
-      typeof message === 'object' &&
-      ((message as Message).role === 'user' || (message as Message).role === 'assistant') &&
-      typeof (message as Message).content === 'string' &&
-      (message as Message).content.length <= 12000,
-  )
-  return messages.length === value.length ? messages : null
+  const messages: Message[] = []
+
+  for (const item of value) {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      ((item as Message).role !== 'user' && (item as Message).role !== 'assistant') ||
+      typeof (item as Message).content !== 'string' ||
+      (item as Message).content.length > 12000
+    ) return null
+
+    const message = item as Message
+    let attachments: Attachment[] | undefined
+    if (message.attachments !== undefined) {
+      if (message.role !== 'user' || !Array.isArray(message.attachments) || message.attachments.length > 3) {
+        return null
+      }
+      attachments = []
+      for (const attachment of message.attachments) {
+        if (
+          !attachment ||
+          typeof attachment.id !== 'string' || !attachment.id || attachment.id.length > 100 ||
+          typeof attachment.name !== 'string' || !attachment.name || attachment.name.length > 100 ||
+          typeof attachment.size !== 'number' || !Number.isFinite(attachment.size) ||
+          attachment.size <= 0 || attachment.size > 3.5 * 1024 * 1024 ||
+          typeof attachment.contentType !== 'string' || attachment.contentType.length > 120
+        ) return null
+        attachments.push({
+          id: attachment.id,
+          name: attachment.name,
+          size: attachment.size,
+          contentType: attachment.contentType,
+        })
+      }
+    }
+
+    messages.push({
+      role: message.role,
+      content: message.content,
+      ...(attachments ? { attachments } : {}),
+    })
+  }
+
+  return messages
 }
 
 function cleanTitle(value: unknown) {
