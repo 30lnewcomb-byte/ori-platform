@@ -21,10 +21,11 @@ from tensorflow_core.ori_model import OriLMConfig, OriLanguageModel, OriTokenize
 from tensorflow_core.specialized_workers import (
     WORKERS,
     LoadedWorker,
-    compile_cad_plan,
     generate_worker,
     load_worker,
 )
+from tensorflow_core.cad_compiler import validate_cad_solid_plan
+from tensorflow_core.cad_plan_validation import validate_cad_plan
 from tensorflow_core.vision import classify_image_bytes, load_vision_bundle
 
 
@@ -240,7 +241,8 @@ def run_specialized_task(
         try:
             # Validate the finite parametric plan here. The VM's isolated
             # OpenCascade engine performs the actual solid build and exports.
-            compile_cad_plan(plan)
+            validate_cad_plan(plan)
+            validate_cad_solid_plan(plan)
         except ValueError as exc:
             logger.warning("3D worker CAD plan rejected: %s", exc)
             return (

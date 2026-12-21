@@ -185,6 +185,49 @@ def cad_examples() -> list[tuple[str, str]]:
     for prompt, plan_data in triangle_terms:
         examples.append((prompt, json.dumps(plan_data, separators=(",", ":"))))
 
+
+    # Expanded CAD primitives and edge finishing operations.
+    for radius in (6, 9, 14):
+        plan = json.dumps({"operations": [{"kind": "sphere", "radius": radius}]}, separators=(",", ":"))
+        examples.extend([
+            (f"Create a sphere with radius {radius} mm.", plan),
+            (f"Make a solid ball {radius} mm in radius.", plan),
+        ])
+
+    for radius1, radius2, height in ((10, 4, 20), (12, 5, 28), (7, 14, 24)):
+        plan = json.dumps({"operations": [{
+            "kind": "cone", "radius1": radius1, "radius2": radius2,
+            "height": height, "center": True,
+        }]}, separators=(",", ":"))
+        examples.extend([
+            (f"Create a tapered cone with radii {radius1} and {radius2} mm and height {height} mm.", plan),
+            (f"Model a conical frustum, {height} mm tall.", plan),
+        ])
+
+    profile = [[-20, -15], [20, -15], [20, -7], [-10, -7], [-10, 15], [-20, 15]]
+    profile_plan = json.dumps({"operations": [{
+        "kind": "extruded_polygon", "points": profile, "height": 6, "center": True,
+    }]}, separators=(",", ":"))
+    examples.extend([
+        ("Extrude an L-shaped profile 6 mm.", profile_plan),
+        ("Create a concave L-shaped polygon and extrude it.", profile_plan),
+    ])
+
+    for x, y, z in ((24, 18, 12), (30, 20, 10), (36, 24, 16)):
+        for radius in (1, 1.5):
+            fillet = json.dumps({"operations": [{
+                "kind": "fillet", "radius": radius,
+                "shape": {"kind": "cube", "size": [x, y, z], "center": True},
+            }]}, separators=(",", ":"))
+            examples.extend([
+                (f"Round all edges of a {x} by {y} by {z} mm block using a {radius} mm fillet.", fillet),
+            ])
+        chamfer = json.dumps({"operations": [{
+            "kind": "chamfer", "distance": 1,
+            "shape": {"kind": "cube", "size": [x, y, z], "center": True},
+        }]}, separators=(",", ":"))
+        examples.append((f"Chamfer all edges of a {x} by {y} by {z} mm block by 1 mm.", chamfer))
+
     return examples
 
 
