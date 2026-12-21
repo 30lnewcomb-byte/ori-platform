@@ -41,6 +41,28 @@ export default function FileAttachmentControl({
   const inputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
 
+  async function removeAttachment(attachment: UploadedAttachment) {
+    setUploading(true)
+    onUploadingChange(true)
+    onError('')
+    try {
+      const response = await fetch('/api/files/' + encodeURIComponent(attachment.id), {
+        method: 'DELETE',
+        cache: 'no-store',
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => null)
+        throw new Error(data?.error ?? 'Ori could not remove that stored file.')
+      }
+      onChange(attachments.filter((item) => item.id !== attachment.id))
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Ori could not remove that stored file.')
+    } finally {
+      setUploading(false)
+      onUploadingChange(false)
+    }
+  }
+
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -120,7 +142,7 @@ export default function FileAttachmentControl({
               </a>
               <button
                 type="button"
-                onClick={() => onChange(attachments.filter((item) => item.id !== attachment.id))}
+                onClick={() => void removeAttachment(attachment)}
                 aria-label={'Remove ' + attachment.name}
                 disabled={disabled || uploading}
               >
