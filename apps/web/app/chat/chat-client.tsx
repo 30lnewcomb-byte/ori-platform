@@ -424,13 +424,27 @@ export default function ChatClient() {
         ...(messageAttachments.length > 0 ? { attachments: messageAttachments } : {}),
       },
     ]
-    setMessages(nextMessages)
-    setValue('')
-    setPendingAttachments([])
     setError('')
     setBusy(true)
 
     try {
+      if (messageAttachments.length > 0) {
+        const commitResponse = await fetch('/api/files/commit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: messageAttachments.map((attachment) => attachment.id) }),
+          cache: 'no-store',
+        })
+        const commitData = await commitResponse.json().catch(() => null)
+        if (!commitResponse.ok) {
+          throw new Error(commitData?.error ?? 'Ori could not move the attached files into permanent Neon storage.')
+        }
+      }
+
+      setMessages(nextMessages)
+      setValue('')
+      setPendingAttachments([])
+
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -445,7 +459,21 @@ export default function ChatClient() {
         throw new Error(data?.error ?? 'Ori could not respond.')
       }
 
-      const assistantMessage = { role: 'assistant' as const, content: data.content }
+      const assistantAttachments: AttachmentMetadata[] = Array.isArray(data?.attachments)
+        ? data.attachments.filter((item: unknown): item is AttachmentMetadata =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            typeof (item as AttachmentMetadata).id === 'string' &&
+            typeof (item as AttachmentMetadata).name === 'string' &&
+            typeof (item as AttachmentMetadata).size === 'number' &&
+            typeof (item as AttachmentMetadata).contentType === 'string'
+          )
+        : []
+      const assistantMessage = {
+        role: 'assistant' as const,
+        content: data.content,
+        ...(assistantAttachments.length > 0 ? { attachments: assistantAttachments } : {}),
+      }
       const completedMessages = [...nextMessages, assistantMessage]
       setMessages(completedMessages)
 
@@ -555,7 +583,19 @@ export default function ChatClient() {
                       ) : null}
                     </div>
                   ) : (
-                    <div className="oriMessage"><span className="messageLabel">ORI</span>{message.content}</div>
+                    <div className="oriMessage">
+                      <span className="messageLabel">ORI</span>
+                      {message.content}
+                      {message.attachments?.length ? (
+                        <div className="messageAttachments">
+                          {message.attachments.map((attachment) => (
+                            <a key={attachment.id} href={'/api/files/' + encodeURIComponent(attachment.id)} target="_blank" rel="noreferrer">
+                              ↗ {attachment.name}
+                            </a>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
                   )}
                 </div>
               ))}
