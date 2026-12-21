@@ -111,7 +111,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if (blob) {
       try {
-        await del(blob.url, { access: 'private' })
+        await del(blob.url)
       } catch {
         console.error('Ori file upload cleanup failed.')
       }
