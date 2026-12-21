@@ -396,15 +396,7 @@ export default function ChatClient() {
       return
     }
 
-    const attachmentContext = pendingAttachments.map((attachment) => {
-      const heading = '[Attached file: ' + attachment.name + ']'
-      return attachment.extractedText
-        ? heading + '\n' + attachment.extractedText
-        : heading + ' The file is stored, but its contents could not be extracted automatically.'
-    }).join('\n\n')
-    const content = [draftContent || 'Please review the attached file(s).', attachmentContext]
-      .filter(Boolean)
-      .join('\n\n')
+    const content = draftContent || 'Please review the attached file(s).'
     if (content.length > 12_000) {
       setError('That message is too large. Remove a file or shorten the message.')
       return
