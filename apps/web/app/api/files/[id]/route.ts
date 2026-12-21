@@ -1,10 +1,3 @@
-import { auth } from '@clerk/nextjs/server'
-import { del, get } from '@vercel/blob'
-import { NextResponse } from 'next/server'
-import { db, ensureFileSchema } from '../../../../lib/db'
-
-export const runtime = 'nodejs'
-
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -23,22 +16,35 @@ export async function GET(
     await ensureFileSchema()
     const sql = db()
     const rows = await sql`
-      SELECT blob_pathname, name, content_type
+      SELECT blob_pathname, content_base64, name, content_type
       FROM ori_files
       WHERE id = ${id} AND user_id = ${userId}
       LIMIT 1
     `
-    const file = (Array.isArray(rows) ? rows[0] : undefined) as { blob_pathname: string; name: string; content_type: string } | undefined
+    const file = (Array.isArray(rows) ? rows[0] : undefined) as {
+      blob_pathname: string | null
+      content_base64: string | null
+      name: string
+      content_type: string
+    } | undefined
     if (!file) {
       return NextResponse.json({ error: 'File not found.' }, { status: 404 })
     }
 
-    const blob = await get(file.blob_pathname, { access: 'private' })
-    if (!blob) {
-      return NextResponse.json({ error: 'Stored file could not be found.' }, { status: 404 })
+    let body: ReadableStream<Uint8Array> | Uint8Array
+    if (file.blob_pathname) {
+      const blob = await get(file.blob_pathname, { access: 'private' })
+      if (!blob) {
+        return NextResponse.json({ error: 'Stored file could not be found.' }, { status: 404 })
+      }
+      body = blob.stream
+    } else if (file.content_base64) {
+      body = new Uint8Array(Buffer.from(file.content_base64, 'base64'))
+    } else {
+      return NextResponse.json({ error: 'Stored file has no readable content.' }, { status: 404 })
     }
 
-    return new Response(blob.stream, {
+    return new Response(body, {
       headers: {
         'Content-Type': file.content_type || 'application/octet-stream',
         'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
@@ -51,7 +57,6 @@ export async function GET(
     return NextResponse.json({ error: 'Ori could not retrieve that file.' }, { status: 503 })
   }
 }
-
 
 export async function DELETE(
   _request: Request,
@@ -76,12 +81,14 @@ export async function DELETE(
       WHERE id = ${id} AND user_id = ${userId}
       LIMIT 1
     `
-    const file = (Array.isArray(rows) ? rows[0] : undefined) as { blob_pathname: string } | undefined
+    const file = (Array.isArray(rows) ? rows[0] : undefined) as { blob_pathname: string | null } | undefined
     if (!file) {
       return NextResponse.json({ error: 'File not found.' }, { status: 404 })
     }
 
-    await del(file.blob_pathname)
+    if (file.blob_pathname) {
+      await del(file.blob_pathname)
+    }
     await sql`
       DELETE FROM ori_files
       WHERE id = ${id} AND user_id = ${userId}
