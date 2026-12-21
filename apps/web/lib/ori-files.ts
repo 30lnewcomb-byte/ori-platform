@@ -59,13 +59,30 @@ export async function readUserFileBytes(
 }
 
 
-export async function getUserFileVisionSummary(userId: string, fileId: string) {
+export type OriVisionSummary = {
+  predictions: Array<{ label: string; confidence: number }>
+}
+
+export async function getUserFileVisionSummary(
+  userId: string,
+  fileId: string,
+): Promise<OriVisionSummary | null> {
   const file = await getUserFileRecord(userId, fileId)
   if (!file || file.status !== 'ready') {
     throw new Error('The attached image is not available to this account.')
   }
   if (!file.vision_summary || typeof file.vision_summary !== 'object') return null
-  return file.vision_summary as { predictions?: Array<{ label: string; confidence: number }> }
+
+  const rawPredictions = (file.vision_summary as { predictions?: unknown }).predictions
+  if (!Array.isArray(rawPredictions)) return null
+  const predictions = rawPredictions.filter((item): item is { label: string; confidence: number } =>
+    Boolean(item) &&
+    typeof item === 'object' &&
+    typeof (item as { label?: unknown }).label === 'string' &&
+    typeof (item as { confidence?: unknown }).confidence === 'number' &&
+    Number.isFinite((item as { confidence: number }).confidence)
+  )
+  return predictions.length > 0 ? { predictions } : null
 }
 
 export async function saveUserFileVisionSummary(
