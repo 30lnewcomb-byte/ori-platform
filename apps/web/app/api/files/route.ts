@@ -105,10 +105,16 @@ export async function POST(request: Request) {
         FROM ori_files
         WHERE user_id = ${userId} AND content_base64 IS NOT NULL
       `
-      const usage = Array.isArray(usageRows)
-        ? Number((usageRows[0] as { used_bytes?: string | number } | undefined)?.used_bytes ?? 0)
-        : 0
-      if (!Number.isFinite(usage) || usage + file.size > MAX_DATABASE_STORAGE_PER_USER) {
+      if (!Array.isArray(usageRows) || !usageRows[0]) {
+        throw new Error('Could not verify private file storage usage.')
+      }
+      const usage = Number(
+        (usageRows[0] as { used_bytes?: string | number }).used_bytes,
+      )
+      if (!Number.isFinite(usage) || usage < 0) {
+        throw new Error('Could not verify private file storage usage.')
+      }
+      if (usage + file.size > MAX_DATABASE_STORAGE_PER_USER) {
         return NextResponse.json(
           {
             error: 'Your private database file allowance is full. Connect a private Vercel Blob store to increase file capacity.',
