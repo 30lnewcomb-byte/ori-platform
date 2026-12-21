@@ -48,7 +48,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Sign in required.', code: 'UNAUTHORIZED' }, { status: 401 })
   }
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  const hasBlobOidc = Boolean(process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN)
+  const hasBlobToken = Boolean(process.env.BLOB_READ_WRITE_TOKEN)
+  if (!hasBlobOidc && !hasBlobToken) {
     return NextResponse.json(
       { error: 'Private file storage is not connected to Ori Platform yet.', code: 'FILE_STORAGE_NOT_CONFIGURED' },
       { status: 503 },
