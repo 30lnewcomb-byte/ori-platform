@@ -70,6 +70,8 @@ export async function ensureFileSchema() {
       await sql`ALTER TABLE ori_files ADD COLUMN IF NOT EXISTS storage_provider TEXT NOT NULL DEFAULT 'legacy'`
       await sql`ALTER TABLE ori_files ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'ready'`
       await sql`ALTER TABLE ori_files ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`
+      await sql`ALTER TABLE ori_files ADD COLUMN IF NOT EXISTS vision_summary JSONB`
+      await sql`ALTER TABLE ori_files ADD COLUMN IF NOT EXISTS vision_model TEXT`
       // The old table-level check allowed only Blob or Base64 storage. New rows
       // use object_key in Neon Object Storage instead.
       await sql`ALTER TABLE ori_files DROP CONSTRAINT IF EXISTS ori_files_check`
