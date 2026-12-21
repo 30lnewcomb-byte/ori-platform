@@ -97,6 +97,6 @@ Prewarm must not be driven by raw model thoughts, keywords, or speculative tool 
 
 ## Private chat file uploads
 
-Ori Platform's chat composer supports up to three files per message, with a 3.5 MB limit per file. Files are stored in a private Vercel Blob store; the application records ownership metadata in Neon and checks the signed-in Clerk user before serving a download. Uploaded text/code and text-based CAD formats contribute up to 2,400 characters of extracted context per file. Binary documents and binary 3D formats can be stored and downloaded, but are not parsed into model context yet.
+Ori Platform's chat composer supports up to three files per message, with a 3.5 MB limit per file. Files are private and scoped to the signed-in Clerk user. When a private Vercel Blob store is connected, the platform uses private Blob objects and stores their ownership metadata in Neon. When Blob storage is not configured, small uploads are stored as Base64 data in Neon with a 50 MB per-user fallback allowance. The application checks file ownership before every download or deletion.
 
-Before uploads can work in a deployment, connect a **private** Vercel Blob store to the Ori Platform project so Vercel supplies `BLOB_STORE_ID` and `VERCEL_OIDC_TOKEN` (preferred), or add `BLOB_READ_WRITE_TOKEN` as a static-token alternative. The upload API returns a clear setup error while the store is not connected.
+Uploaded text/code and text-based CAD formats contribute up to 2,400 characters of extracted context per file. Binary documents and binary 3D formats can be stored and downloaded, but are not parsed into model context yet. Removing a pending attachment or switching chats deletes the unused uploaded object/row.
