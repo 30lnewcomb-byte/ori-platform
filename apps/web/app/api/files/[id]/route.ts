@@ -1,3 +1,10 @@
+import { auth } from '@clerk/nextjs/server'
+import { del, get } from '@vercel/blob'
+import { NextResponse } from 'next/server'
+import { db, ensureFileSchema } from '../../../../lib/db'
+
+export const runtime = 'nodejs'
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -31,7 +38,7 @@ export async function GET(
       return NextResponse.json({ error: 'File not found.' }, { status: 404 })
     }
 
-    let body: ReadableStream<Uint8Array> | Uint8Array
+    let body: ReadableStream<Uint8Array>
     if (file.blob_pathname) {
       const blob = await get(file.blob_pathname, { access: 'private' })
       if (!blob) {
@@ -39,7 +46,15 @@ export async function GET(
       }
       body = blob.stream
     } else if (file.content_base64) {
-      body = new Uint8Array(Buffer.from(file.content_base64, 'base64'))
+      const storedBytes = Buffer.from(file.content_base64, 'base64')
+      body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const chunk = new Uint8Array(storedBytes.length)
+          chunk.set(storedBytes)
+          controller.enqueue(chunk)
+          controller.close()
+        },
+      })
     } else {
       return NextResponse.json({ error: 'Stored file has no readable content.' }, { status: 404 })
     }
