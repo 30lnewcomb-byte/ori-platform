@@ -399,8 +399,8 @@ export async function POST(request: Request) {
         const { bytes } = await readUserFileBytes(userId, attachment.id, true)
         try {
           const extracted = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-          if (!extracted.includes('\\0')) {
-            addFileContext(messageIndex, `[Verified uploaded text file: ${file.name}]\\n${extracted.slice(0, 2400)}`)
+          if (!extracted.includes('\0')) {
+            addFileContext(messageIndex, `[Verified uploaded text file: ${file.name}]\n${extracted.slice(0, 2400)}`)
           } else {
             addFileContext(messageIndex, `[Uploaded file ${file.name} was stored, but it is binary and was not read as text.]`)
           }
@@ -424,7 +424,7 @@ export async function POST(request: Request) {
       if (!target) continue
       workingMessages[modelMessageIndex] = {
         ...target,
-        content: [target.content, ...context].join('\\n\\n').slice(0, 24_000),
+        content: [target.content, ...context].join('\n\n').slice(0, 24_000),
       }
     }
 
