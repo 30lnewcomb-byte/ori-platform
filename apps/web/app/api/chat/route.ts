@@ -397,11 +397,15 @@ export async function POST(request: Request) {
                     typeof item.label !== 'string' || item.label.length > 100 ||
                     typeof item.score !== 'number' || !Number.isFinite(item.score) ||
                     item.score < 0 || item.score > 1 || !isRecord(item.box)) return false
-                const coordinates = [item.box.ymin, item.box.xmin, item.box.ymax, item.box.xmax]
+                const ymin = item.box.ymin
+                const xmin = item.box.xmin
+                const ymax = item.box.ymax
+                const xmax = item.box.xmax
+                const coordinates = [ymin, xmin, ymax, xmax]
                 if (!coordinates.every((coordinate) =>
                   typeof coordinate === 'number' && Number.isFinite(coordinate) && coordinate >= 0 && coordinate <= 1
                 )) return false
-                return item.box.ymin < item.box.ymax && item.box.xmin < item.box.xmax
+                return Number(ymin) < Number(ymax) && Number(xmin) < Number(xmax)
               }).slice(0, 20)
             : []
 
