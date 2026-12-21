@@ -94,3 +94,9 @@ The wrapper supports:
 - a committed-intent prewarm gate via `prewarmOriVmForIntent()`
 
 Prewarm must not be driven by raw model thoughts, keywords, or speculative tool candidates. Ori should only mark an `OriVmIntent` as committed after orchestration has selected the VM as the concrete execution mechanism. This lets Render startup overlap with the remainder of planning without waking the service for every speculative thought.
+
+## Private chat file uploads
+
+Ori Platform's chat composer supports up to three files per message, with a 3.5 MB limit per file. Files are private and scoped to the signed-in Clerk user. When a private Vercel Blob store is connected, the platform uses private Blob objects and stores their ownership metadata in Neon. When Blob storage is not configured, small uploads are stored as Base64 data in Neon with a 50 MB per-user fallback allowance. The application checks file ownership before every download or deletion.
+
+Uploaded text/code and text-based CAD formats contribute up to 2,400 characters of extracted context per file. Binary documents and binary 3D formats can be stored and downloaded, but are not parsed into model context yet. Removing a pending attachment or switching chats deletes the unused uploaded object/row.
