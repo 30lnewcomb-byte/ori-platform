@@ -160,6 +160,23 @@ export default function ChatClient() {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const titleRequestRef = useRef(0)
 
+  function discardPendingAttachments() {
+    const files = pendingAttachments
+    setPendingAttachments([])
+    for (const attachment of files) {
+      void fetch('/api/files/' + encodeURIComponent(attachment.id), {
+        method: 'DELETE',
+        cache: 'no-store',
+      }).then((response) => {
+        if (!response.ok) {
+          console.warn('An unused Ori attachment could not be removed from private storage.')
+        }
+      }).catch(() => {
+        console.warn('An unused Ori attachment could not be removed from private storage.')
+      })
+    }
+  }
+
   useEffect(() => {
     // Quietly wake Ori's TensorFlow runtime when the New Chat page opens.
     // The request is intentionally fire-and-forget so the user never has to
@@ -298,7 +315,8 @@ export default function ChatClient() {
 
 
   function openNewChat() {
-    if (busy) return
+    if (busy || fileUploading) return
+    discardPendingAttachments()
     const freshId = makeId()
     setCurrentChatId(freshId)
     setMessages([])
@@ -311,10 +329,11 @@ export default function ChatClient() {
   }
 
   function openChat(id: string) {
-    if (busy || id === currentChatId) return
+    if (busy || fileUploading || id === currentChatId) return
     const chat = conversations.find((item) => item.id === id)
     if (!chat) return
 
+    discardPendingAttachments()
     setCurrentChatId(chat.id)
     setMessages(chat.messages)
     setValue('')
@@ -326,7 +345,7 @@ export default function ChatClient() {
 
   function deleteChat(id: string, event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation()
-    if (busy) return
+    if (busy || fileUploading) return
     void deleteServerConversation(id)
 
     setConversations((current) => {
@@ -334,6 +353,7 @@ export default function ChatClient() {
       writeHistory(next)
 
       if (id === currentChatId) {
+        discardPendingAttachments()
         const replacement = next[0]
         if (replacement) {
           setCurrentChatId(replacement.id)
@@ -585,7 +605,7 @@ export default function ChatClient() {
                   }
                 }}
               />
-              <button type="submit" className="sendButton" aria-label="Send message" disabled={busy || !value.trim()}>
+              <button type="submit" className="sendButton" aria-label="Send message" disabled={busy || fileUploading || (!value.trim() && pendingAttachments.length === 0)}>
                 ↑
               </button>
             </form>
