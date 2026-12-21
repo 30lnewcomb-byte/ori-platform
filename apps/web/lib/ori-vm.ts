@@ -224,3 +224,49 @@ export const oriVmInfo = {
   provider: 'Render',
   purpose: 'Server-side execution workspace for Ori.',
 }
+
+
+export type OriCadFormat = 'step' | 'stl' | '3mf'
+
+export type OriCadCompileResult = {
+  job_id: string
+  created_at: number
+  expires_at: number
+  validation: {
+    kernel: string
+    kernel_validation: string
+    volume_mm3: number
+    bounding_box: { x_mm: number; y_mm: number; z_mm: number }
+    step_round_trip_volume_mm3: number | null
+  }
+  artifacts: Array<{ format: OriCadFormat; name: string; size_bytes: number; sha256: string }>
+}
+
+export async function compileCadInOriVm(plan: Record<string, unknown>) {
+  await ensureOriVmAwake()
+  return request<OriCadCompileResult>('/v1/cad/compile', {
+    method: 'POST',
+    body: JSON.stringify({ plan, formats: ['step', 'stl', '3mf'] }),
+  }, 90_000)
+}
+
+export async function downloadOriVmCadArtifact(jobId: string, format: OriCadFormat) {
+  if (!/^[a-f0-9]{32}$/.test(jobId) || !['step', 'stl', '3mf'].includes(format)) {
+    throw new Error('Invalid Ori VM CAD artifact reference.')
+  }
+  requireConfigured()
+  if (prewarmInFlight) await prewarmInFlight
+  const response = await fetch(`${VM_URL}/v1/cad/jobs/${jobId}/${format}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${VM_API_KEY}` },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (!response.ok) {
+    const raw = await response.text()
+    let data: any = null
+    try { data = JSON.parse(raw) } catch { data = null }
+    throw new Error(data?.detail || `Ori VM CAD artifact download failed with HTTP ${response.status}.`)
+  }
+  return new Uint8Array(await response.arrayBuffer())
+}

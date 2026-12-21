@@ -3,3 +3,4 @@ uvicorn[standard]
 pydantic
 tensorflow-cpu
 sentencepiece>=0.2.0,<0.3.0
+Pillow>=10,<13

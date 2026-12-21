@@ -1,14 +1,15 @@
 import { auth } from '@clerk/nextjs/server'
-import { del, put } from '@vercel/blob'
 import { NextResponse } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { db, ensureFileSchema } from '../../../lib/db'
+import { neonObjectStorageConfigured, putNeonObject, deleteNeonObject } from '../../../lib/neon-storage'
 
 export const runtime = 'nodejs'
 
 const MAX_FILE_BYTES = 3.5 * 1024 * 1024
 const MAX_EXTRACTED_CHARS = 2400
-const MAX_DATABASE_STORAGE_PER_USER = 50 * 1024 * 1024
+const MAX_STORAGE_PER_USER = 100 * 1024 * 1024
+const TEMPORARY_FILE_TTL_HOURS = 24
 const ALLOWED_EXTENSIONS = new Set([
   'txt', 'md', 'csv', 'json', 'yaml', 'yml',
   'py', 'js', 'ts', 'tsx', 'jsx', 'html', 'css', 'sql',
@@ -30,6 +31,10 @@ function safeFileName(name: string) {
     .slice(0, 100)
 }
 
+function userStorageScope(userId: string) {
+  return Buffer.from(userId, 'utf8').toString('base64url')
+}
+
 async function extractText(file: File, extension: string): Promise<string | null> {
   if (!TEXT_EXTENSIONS.has(extension)) return null
   try {
@@ -38,7 +43,7 @@ async function extractText(file: File, extension: string): Promise<string | null
     if (text.includes('\0')) return null
     return text.slice(0, MAX_EXTRACTED_CHARS)
   } catch {
-    // Binary STL and other binary variants are stored, but are not treated as text.
+    // Binary STL and other binary variants are stored as files, never parsed as text.
     return null
   }
 }
@@ -48,7 +53,12 @@ export async function POST(request: Request) {
   if (!userId) {
     return NextResponse.json({ error: 'Sign in required.', code: 'UNAUTHORIZED' }, { status: 401 })
   }
-
+  if (!neonObjectStorageConfigured()) {
+    return NextResponse.json(
+      { error: 'Neon Object Storage is not configured for this deployment yet.', code: 'NEON_STORAGE_NOT_CONFIGURED' },
+      { status: 503 },
+    )
+  }
 
   let form: FormData
   try {
@@ -79,56 +89,47 @@ export async function POST(request: Request) {
 
   const contentType = file.type || 'application/octet-stream'
   const extractedText = await extractText(file, extension)
-  const fileBytes = await file.arrayBuffer()
+  const fileBytes = new Uint8Array(await file.arrayBuffer())
   const id = randomUUID()
-  const pathname = `users/${userId}/uploads/${id}-${name}`
-  const hasBlobOidc = Boolean(process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN)
-  const hasBlobToken = Boolean(process.env.BLOB_READ_WRITE_TOKEN)
-  const useBlob = hasBlobOidc || hasBlobToken
+  const scope = userStorageScope(userId)
+  const temporaryKey = `temporary/${scope}/${id}/${name}`
+  let objectUploaded = false
 
-  let blob: Awaited<ReturnType<typeof put>> | null = null
   try {
     await ensureFileSchema()
     const sql = db()
-    let blobPathname: string | null = null
-    let contentBase64: string | null = null
-
-    if (useBlob) {
-      blob = await put(pathname, file, {
-        access: 'private',
-        addRandomSuffix: true,
-      })
-      blobPathname = blob.pathname
-    } else {
-      const usageRows = await sql`
-        SELECT COALESCE(SUM(size), 0)::bigint AS used_bytes
-        FROM ori_files
-        WHERE user_id = ${userId} AND content_base64 IS NOT NULL
-      `
-      if (!Array.isArray(usageRows) || !usageRows[0]) {
-        throw new Error('Could not verify private file storage usage.')
-      }
-      const usage = Number(
-        (usageRows[0] as { used_bytes?: string | number }).used_bytes,
+    const usageRows = await sql`
+      SELECT COALESCE(SUM(size), 0)::bigint AS used_bytes
+      FROM ori_files
+      WHERE user_id = ${userId} AND storage_provider = 'neon-object-storage'
+    `
+    if (!Array.isArray(usageRows) || !usageRows[0]) {
+      throw new Error('Could not verify private Neon file storage usage.')
+    }
+    const usedBytes = Number((usageRows[0] as { used_bytes?: number | string }).used_bytes)
+    if (!Number.isFinite(usedBytes) || usedBytes < 0) {
+      throw new Error('Could not verify private Neon file storage usage.')
+    }
+    if (usedBytes + file.size > MAX_STORAGE_PER_USER) {
+      return NextResponse.json(
+        { error: 'This account has reached its current 100 MB file-storage allowance.', code: 'NEON_FILE_QUOTA_EXCEEDED' },
+        { status: 413 },
       )
-      if (!Number.isFinite(usage) || usage < 0) {
-        throw new Error('Could not verify private file storage usage.')
-      }
-      if (usage + file.size > MAX_DATABASE_STORAGE_PER_USER) {
-        return NextResponse.json(
-          {
-            error: 'Your private database file allowance is full. Connect a private Vercel Blob store to increase file capacity.',
-            code: 'DATABASE_FILE_QUOTA_EXCEEDED',
-          },
-          { status: 413 },
-        )
-      }
-      contentBase64 = Buffer.from(fileBytes).toString('base64')
     }
 
+    await putNeonObject(temporaryKey, fileBytes, contentType)
+    objectUploaded = true
     await sql`
-      INSERT INTO ori_files (id, user_id, blob_pathname, content_base64, name, content_type, size)
-      VALUES (${id}, ${userId}, ${blobPathname}, ${contentBase64}, ${name}, ${contentType}, ${file.size})
+      INSERT INTO ori_files (
+        id, user_id, blob_pathname, content_base64, object_key,
+        storage_provider, status, expires_at, name, content_type, size
+      )
+      VALUES (
+        ${id}, ${userId}, NULL, NULL, ${temporaryKey},
+        'neon-object-storage', 'pending',
+        NOW() + (${TEMPORARY_FILE_TTL_HOURS} * INTERVAL '1 hour'),
+        ${name}, ${contentType}, ${file.size}
+      )
     `
 
     return NextResponse.json({
@@ -137,19 +138,20 @@ export async function POST(request: Request) {
       size: file.size,
       contentType,
       extractedText,
-      storage: useBlob ? 'private-blob' : 'private-database',
+      storage: 'neon-object-storage',
+      status: 'temporary',
     })
   } catch (error) {
-    if (blob) {
+    if (objectUploaded) {
       try {
-        await del(blob.url)
+        await deleteNeonObject(temporaryKey)
       } catch {
-        console.error('Ori file upload cleanup failed.')
+        console.error('Temporary Neon file cleanup failed.')
       }
     }
-    console.error('Ori file upload failed:', error)
+    console.error('Ori Neon file upload failed:', error)
     return NextResponse.json(
-      { error: 'Ori could not store that file. Please try again.', code: 'FILE_UPLOAD_FAILED' },
+      { error: 'Ori could not store that file in Neon Object Storage. Please try again.', code: 'FILE_UPLOAD_FAILED' },
       { status: 503 },
     )
   }

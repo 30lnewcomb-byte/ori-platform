@@ -1,6 +1,7 @@
 import { auth } from '@clerk/nextjs/server'
 import { NextResponse } from 'next/server'
 import { db, ensureConversationSchema } from '../../../../lib/db'
+import { getUserFileAttachmentMetadata } from '../../../../lib/ori-files'
 
 type Attachment = {
   id: string
@@ -31,14 +32,14 @@ function cleanMessages(value: unknown): Message[] | null {
     const message = item as Message
     let attachments: Attachment[] | undefined
     if (message.attachments !== undefined) {
-      if (message.role !== 'user' || !Array.isArray(message.attachments) || message.attachments.length > 3) {
+      if (!Array.isArray(message.attachments) || message.attachments.length > 3) {
         return null
       }
       attachments = []
       for (const attachment of message.attachments) {
         if (
           !attachment ||
-          typeof attachment.id !== 'string' || !attachment.id || attachment.id.length > 100 ||
+          typeof attachment.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(attachment.id) ||
           typeof attachment.name !== 'string' || !attachment.name || attachment.name.length > 100 ||
           typeof attachment.size !== 'number' || !Number.isFinite(attachment.size) ||
           attachment.size <= 0 || attachment.size > 3.5 * 1024 * 1024 ||
@@ -89,13 +90,41 @@ export async function PUT(
     return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 })
   }
 
-  const messages = cleanMessages(body.messages)
+  const cleanedMessages = cleanMessages(body.messages)
   const title = cleanTitle(body.title)
-  if (!messages || !title) {
+  if (!cleanedMessages || !title) {
     return NextResponse.json({ error: 'A valid title and messages array are required.' }, { status: 400 })
   }
 
+  const attachmentIds = [...new Set(cleanedMessages.flatMap((message) =>
+    (message.attachments ?? []).map((attachment) => attachment.id)
+  ))]
+  if (attachmentIds.length > 60) {
+    return NextResponse.json({ error: 'A conversation can retain at most 60 file attachments.' }, { status: 413 })
+  }
+
   try {
+    const fileMetadata = await getUserFileAttachmentMetadata(userId, attachmentIds)
+    if (fileMetadata.size !== attachmentIds.length) {
+      return NextResponse.json({ error: 'One or more attached files do not belong to this account.' }, { status: 404 })
+    }
+    const messages = cleanedMessages.map((message) => {
+      if (!message.attachments) return message
+      const verified = message.attachments.map((attachment) => fileMetadata.get(attachment.id))
+      if (verified.some((file) => !file || file.status !== 'ready')) {
+        throw new Error('A conversation attachment is not ready for history storage.')
+      }
+      return {
+        ...message,
+        attachments: verified.map((file) => ({
+          id: file!.id,
+          name: file!.name,
+          size: file!.size,
+          contentType: file!.contentType,
+        })),
+      }
+    })
+
     await ensureConversationSchema()
     const sql = db()
     await sql`
