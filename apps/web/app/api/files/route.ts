@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     let contentBase64: string | null = null
 
     if (useBlob) {
-      blob = await put(pathname, new Uint8Array(fileBytes), {
+      blob = await put(pathname, file, {
         access: 'private',
         addRandomSuffix: true,
       })
