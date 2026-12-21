@@ -14,7 +14,6 @@ import {
   type OriCadFormat,
 } from '../../../lib/ori-vm'
 import {
-  getUserFileRecord,
   getUserFileVisionSummary,
   readUserFileBytes,
   saveUserFileVisionSummary,
