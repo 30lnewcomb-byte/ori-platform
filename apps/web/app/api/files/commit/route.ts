@@ -47,14 +47,23 @@ export async function POST(request: Request) {
       const permanentKey = `users/${userStorageScope(userId)}/files/${id}/${file.name}`
       const temporaryKey = file.object_key
       await copyNeonObject(temporaryKey, permanentKey)
-      await sql`
-        UPDATE ori_files
-        SET object_key = ${permanentKey},
-            staging_object_key = ${temporaryKey},
-            status = 'ready',
-            expires_at = NULL
-        WHERE id = ${id} AND user_id = ${userId} AND status = 'pending'
-      `
+      try {
+        const updatedRows = await sql`
+          UPDATE ori_files
+          SET object_key = ${permanentKey},
+              staging_object_key = ${temporaryKey},
+              status = 'ready',
+              expires_at = NULL
+          WHERE id = ${id} AND user_id = ${userId} AND status = 'pending'
+          RETURNING id
+        `
+        if (!Array.isArray(updatedRows) || updatedRows.length !== 1) {
+          throw new Error('Temporary file could not be promoted for this account.')
+        }
+      } catch (updateError) {
+        try { await deleteNeonObject(permanentKey) } catch { console.error('Neon file promotion rollback failed.') }
+        throw updateError
+      }
       try {
         await deleteNeonObject(temporaryKey)
         await sql`
