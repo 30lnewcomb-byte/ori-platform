@@ -173,3 +173,52 @@ export async function deleteUserStoredFile(userId: string, fileId: string) {
   `
   return true
 }
+
+
+export type OriHistoryFileAttachment = {
+  id: string
+  name: string
+  size: number
+  contentType: string
+  status: string
+}
+
+export async function getUserFileAttachmentMetadata(
+  userId: string,
+  fileIds: string[],
+): Promise<Map<string, OriHistoryFileAttachment>> {
+  await ensureFileSchema()
+  const metadata = new Map<string, OriHistoryFileAttachment>()
+  const uniqueIds = [...new Set(fileIds)]
+
+  // Keep DB concurrency bounded for longer chat histories.
+  for (let offset = 0; offset < uniqueIds.length; offset += 10) {
+    const batch = uniqueIds.slice(offset, offset + 10)
+    const results = await Promise.all(batch.map(async (id) => {
+      const rows = await db()`
+        SELECT id, name, size, content_type, status
+        FROM ori_files
+        WHERE id = ${id} AND user_id = ${userId}
+        LIMIT 1
+      `
+      return Array.isArray(rows) && rows[0]
+        ? rows[0] as { id: string; name: string; size: number | string; content_type: string; status: string }
+        : null
+    }))
+
+    for (const row of results) {
+      if (!row) continue
+      const size = Number(row.size)
+      if (!Number.isFinite(size) || size < 0) continue
+      metadata.set(row.id, {
+        id: row.id,
+        name: row.name,
+        size,
+        contentType: row.content_type,
+        status: row.status,
+      })
+    }
+  }
+
+  return metadata
+}
