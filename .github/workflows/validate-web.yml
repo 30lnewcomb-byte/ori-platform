@@ -1,0 +1,33 @@
+name: Validate Ori Platform web app
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+      - "package.json"
+      - ".github/workflows/validate-web.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: TypeScript validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install web application dependencies
+        working-directory: apps/web
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Check TypeScript
+        working-directory: apps/web
+        run: npx tsc --noEmit --pretty false
