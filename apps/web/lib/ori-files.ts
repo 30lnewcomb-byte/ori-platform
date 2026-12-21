@@ -1,8 +1,9 @@
 import 'server-only'
 
+import { randomUUID } from 'node:crypto'
 import { get } from '@vercel/blob'
 import { db, ensureFileSchema } from './db'
-import { readNeonObject } from './neon-storage'
+import { deleteNeonObject, putNeonObject, readNeonObject } from './neon-storage'
 
 export type OriStoredFile = {
   id: string
@@ -13,6 +14,8 @@ export type OriStoredFile = {
   status: string
   blob_pathname: string | null
   content_base64: string | null
+  vision_summary: unknown
+  vision_model: string | null
   name: string
   content_type: string
   size: number | string
@@ -22,7 +25,7 @@ export async function getUserFileRecord(userId: string, fileId: string) {
   await ensureFileSchema()
   const rows = await db()`
     SELECT id, user_id, object_key, staging_object_key, storage_provider, status,
-           blob_pathname, content_base64, name, content_type, size
+           blob_pathname, content_base64, vision_summary, vision_model, name, content_type, size
     FROM ori_files
     WHERE id = ${fileId} AND user_id = ${userId}
     LIMIT 1
@@ -53,4 +56,83 @@ export async function readUserFileBytes(
     return { file, bytes: new Uint8Array(Buffer.from(file.content_base64, 'base64')) }
   }
   throw new Error('The stored file has no readable content.')
+}
+
+
+export async function getUserFileVisionSummary(userId: string, fileId: string) {
+  const file = await getUserFileRecord(userId, fileId)
+  if (!file || file.status !== 'ready') {
+    throw new Error('The attached image is not available to this account.')
+  }
+  if (!file.vision_summary || typeof file.vision_summary !== 'object') return null
+  return file.vision_summary as { predictions?: Array<{ label: string; confidence: number }> }
+}
+
+export async function saveUserFileVisionSummary(
+  userId: string,
+  fileId: string,
+  summary: { predictions: Array<{ label: string; confidence: number }> },
+  model: string,
+) {
+  await ensureFileSchema()
+  await db()`
+    UPDATE ori_files
+    SET vision_summary = ${JSON.stringify(summary)}::jsonb,
+        vision_model = ${model}
+    WHERE id = ${fileId} AND user_id = ${userId} AND status = 'ready'
+  `
+}
+
+export async function saveUserGeneratedFile(
+  userId: string,
+  name: string,
+  contentType: string,
+  bytes: Uint8Array,
+) {
+  const safeName = name
+    .split(/[\\/]/)
+    .pop()!
+    .replace(/[^a-zA-Z0-9._ -]/g, '_')
+    .replace(/\\s+/g, '-')
+    .slice(0, 100)
+  if (!safeName || !bytes.byteLength || bytes.byteLength > 7 * 1024 * 1024) {
+    throw new Error('Generated file is empty or exceeds the storage limit.')
+  }
+
+  await ensureFileSchema()
+  const sql = db()
+  const usageRows = await sql`
+    SELECT COALESCE(SUM(size), 0)::bigint AS used_bytes
+    FROM ori_files
+    WHERE user_id = ${userId} AND storage_provider = 'neon-object-storage'
+  `
+  if (!Array.isArray(usageRows) || !usageRows[0]) {
+    throw new Error('Could not verify private Neon file storage usage.')
+  }
+  const usedBytes = Number((usageRows[0] as { used_bytes?: number | string }).used_bytes)
+  if (!Number.isFinite(usedBytes) || usedBytes < 0 || usedBytes + bytes.byteLength > 100 * 1024 * 1024) {
+    throw new Error('The account has reached its current 100 MB Neon file-storage allowance.')
+  }
+
+  const id = randomUUID()
+  const scope = Buffer.from(userId, 'utf8').toString('base64url')
+  const objectKey = `users/${scope}/generated/${id}/${safeName}`
+  await putNeonObject(objectKey, bytes, contentType)
+  try {
+    await sql`
+      INSERT INTO ori_files (
+        id, user_id, blob_pathname, content_base64, object_key,
+        storage_provider, status, expires_at, name, content_type, size
+      )
+      VALUES (
+        ${id}, ${userId}, NULL, NULL, ${objectKey},
+        'neon-object-storage', 'ready', NULL, ${safeName}, ${contentType}, ${bytes.byteLength}
+      )
+    `
+  } catch (error) {
+    try { await deleteNeonObject(objectKey) } catch { console.error('Generated Neon object cleanup failed.') }
+    throw error
+  }
+
+  return { id, name: safeName, size: bytes.byteLength, contentType }
 }
