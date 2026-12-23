@@ -7,8 +7,11 @@ import { normalizeOriPreferences } from '../lib/theme-settings'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Ori',
-  description: 'The Ori chat workspace for questions, ideas, and ongoing conversations. Developer administration lives in a separate workspace.',
+  title: {
+    default: 'Ori — Think clearly. Build boldly.',
+    template: '%s | Ori',
+  },
+  description: 'Ori brings conversation, coding, and creative work into one focused place.',
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
