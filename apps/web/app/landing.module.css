@@ -685,3 +685,47 @@
 @media (prefers-reduced-motion: reduce) {
   .heroCopy, .heroPanel { animation: none; }
 }
+
+/* Final interaction and responsive refinements */
+:where(.nav a, .nav button, .heroActions button, .githubLink):focus-visible {
+  outline: 2px solid #9bc7fb;
+  outline-offset: 4px;
+}
+.developerLink,
+.signIn,
+.signUp,
+.primaryCta,
+.secondaryCta,
+.githubLink,
+.valueCard {
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.valueCard:hover {
+  border-color: #3b5878;
+  background: linear-gradient(150deg, #172333, #111a24);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 15%);
+  transform: translateY(-2px);
+}
+.heroPanel {
+  box-shadow: 0 28px 90px rgb(0 0 0 / 32%), 0 0 0 1px rgb(133 174 224 / 5%);
+}
+.panelComposer {
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.panelComposer:hover {
+  border-color: #9bb8d9;
+  box-shadow: 0 5px 18px rgb(27 67 112 / 8%);
+}
+@media (max-width: 860px) {
+  .hero { width: min(100% - 40px, 1240px); }
+}
+@media (max-width: 560px) {
+  .navActions { gap: 8px; }
+  .navActions .signUp { min-height: 39px; padding-inline: 12px; }
+  .heroPanel { max-width: 100%; }
+  .workspaceMock { grid-template-columns: 98px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .valueCard, .panelComposer, .heroPanel { transition: none !important; }
+  .valueCard:hover { transform: none; }
+}

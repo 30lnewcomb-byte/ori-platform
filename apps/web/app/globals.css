@@ -424,3 +424,50 @@ body {
   .composer,
   .sendButton { transition: none; }
 }
+
+/* Ori text-first conversation layout and interaction polish */
+.messageRow { align-items: flex-start; }
+.messageRow.user { justify-content: flex-end; }
+.messageRow.assistant { justify-content: flex-start; }
+.userMessage {
+  max-width: min(74%, 760px);
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-primary);
+  line-height: 1.65;
+  text-align: right;
+}
+.messageRow.user .messageLabel { text-align: right; }
+.oriMessage {
+  max-width: min(86%, 820px);
+  padding: 3px 0;
+  line-height: 1.72;
+}
+.conversation {
+  scroll-padding-block: 24px;
+}
+.chatSessionBar {
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 74%, transparent);
+  margin-bottom: 3px;
+}
+.composer {
+  border-radius: 16px;
+  box-shadow: 0 14px 38px color-mix(in srgb, var(--surface-strong) 12%, transparent);
+}
+.composer:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 15%, transparent), 0 14px 38px color-mix(in srgb, var(--surface-strong) 12%, transparent);
+}
+.chatHistory, .commandMenu {
+  backdrop-filter: blur(16px);
+}
+@media (max-width: 760px) {
+  .userMessage { max-width: 90%; }
+  .oriMessage { max-width: 96%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chatHistory, .composer, .sendButton { transition: none !important; }
+}
