@@ -321,13 +321,14 @@ def build_prompt(
     """
     del tools
 
+    system_context: list[str] = []
     turns: list[str] = []
     for message in messages:
         content = message.content.strip()
         if not content:
             continue
         if message.role == "system":
-            turns.append(f"System: {content}")
+            system_context.append(f"System: {content}")
         elif message.role == "user":
             turns.append(f"User: {content}")
         elif message.role == "assistant":
@@ -335,7 +336,8 @@ def build_prompt(
         elif message.role == "tool":
             turns.append(f"Tool: {content}")
 
-    return " ".join(turns[-8:]) + " Ori:"
+    # Keep trusted instructions even when older conversation turns are trimmed.
+    return " ".join(system_context + turns[-8:]) + " Ori:"
 def extract_json_object(text: str) -> dict[str, Any] | None:
     decoder = json.JSONDecoder()
     for match in re.finditer(r"\{", text):
