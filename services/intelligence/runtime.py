@@ -315,9 +315,9 @@ def build_prompt(
 ) -> str:
     """Build the compact conversation format used during Ori fine-tuning.
 
-    Platform policy and tool permissions are enforced outside the language
-    model. Keeping infrastructure text out of the model prompt preserves the
-    same ``User: ... Ori:`` format used by the training corpus.
+    Trusted system instructions are retained as a leading context block.
+    Tool authorization and execution restrictions must still be enforced by
+    server-side code; prompt text is never an authorization boundary.
     """
     del tools
 
@@ -326,7 +326,9 @@ def build_prompt(
         content = message.content.strip()
         if not content:
             continue
-        if message.role == "user":
+        if message.role == "system":
+            turns.append(f"System: {content}")
+        elif message.role == "user":
             turns.append(f"User: {content}")
         elif message.role == "assistant":
             turns.append(f"Ori: {content}")
