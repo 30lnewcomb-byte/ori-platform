@@ -48,3 +48,19 @@ def test_expected_runtime_routes_are_registered_once():
 
     for route in expected:
         assert counts[route] == 1
+
+
+def test_system_context_survives_conversation_window_truncation():
+    messages = [
+        ChatMessage(role="system", content="Never claim unverified actions."),
+        *[
+            ChatMessage(role="user", content=f"Question {index}")
+            for index in range(9)
+        ],
+    ]
+
+    prompt = build_prompt(messages)
+
+    assert "System: Never claim unverified actions." in prompt
+    assert "Question 0" not in prompt
+    assert "Question 8" in prompt
