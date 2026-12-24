@@ -4,7 +4,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -21,6 +20,7 @@ type OriThemeContextValue = {
 }
 
 const OriThemeContext = createContext<OriThemeContextValue | null>(null)
+const PREFERENCE_SAVE_DEBOUNCE_MS = 1500
 
 export function OriThemeProvider({
   initialPreferences,
@@ -34,6 +34,7 @@ export function OriThemeProvider({
   const preferencesRef = useRef(initialPreferences)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
   const saveVersion = useRef(0)
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     document.documentElement.dataset.oriAppearance = preferences.appearance
@@ -44,22 +45,26 @@ export function OriThemeProvider({
     setSaveState('saving')
     const version = ++saveVersion.current
 
-    // Serialize writes so rapid selections cannot save an older choice last.
-    saveQueue.current = saveQueue.current
-      .catch(() => undefined)
-      .then(async () => {
-        const response = await fetch('/api/preferences', {
-          method: 'PATCH',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(target),
-          cache: 'no-store',
+    // Coalesce rapid theme/accent changes into one Clerk metadata write.
+    if (saveTimer.current !== null) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null
+      saveQueue.current = saveQueue.current
+        .catch(() => undefined)
+        .then(async () => {
+          const response = await fetch('/api/preferences', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(target),
+            cache: 'no-store',
+          })
+          if (!response.ok) throw new Error('Preference save failed.')
+          if (version === saveVersion.current) setSaveState('saved')
         })
-        if (!response.ok) throw new Error('Preference save failed.')
-        if (version === saveVersion.current) setSaveState('saved')
-      })
-      .catch(() => {
-        if (version === saveVersion.current) setSaveState('error')
-      })
+        .catch(() => {
+          if (version === saveVersion.current) setSaveState('error')
+        })
+    }, PREFERENCE_SAVE_DEBOUNCE_MS)
   }, [])
 
   const updatePreferences = useCallback((patch: Partial<OriPreferences>) => {
