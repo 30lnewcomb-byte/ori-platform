@@ -8,10 +8,10 @@ import './globals.css'
 
 export const metadata: Metadata = {
   title: {
-    default: 'Ori — Think clearly. Build boldly.',
+    default: 'Ori Platform — Your workspace',
     template: '%s | Ori',
   },
-  description: 'Ori brings conversation, coding, and creative work into one focused place.',
+  description: 'A focused workspace for conversations, ideas, and the work that grows from them.',
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
