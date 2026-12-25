@@ -45,8 +45,8 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install lightweight vision test dependencies
-        run: python -m pip install "numpy>=1.26,<3" "Pillow>=10,<13"
+      - name: Install intelligence runtime test dependencies
+        run: python -m pip install -r services/intelligence/requirements.txt pytest
 
       - name: Compile bundled intelligence runtime
         working-directory: services/intelligence
@@ -54,4 +54,4 @@ jobs:
 
       - name: Run image-recognition tests
         working-directory: services/intelligence
-        run: python -m unittest discover -s tests -v
+        run: python -m pytest tests -q
