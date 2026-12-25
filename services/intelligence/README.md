@@ -45,6 +45,16 @@ Authenticated endpoints:
 
 The runtime requires `Authorization: Bearer <ORI_INTELLIGENCE_API_KEY>` for these endpoints.
 
+## Ori Mentor (training-only)
+
+Ori Mentor is a separate, temporary Qwen-based Render service accessed through an authenticated API. It supports Ori's improvement process by reviewing benchmark failures, identifying capability gaps, and recommending or evaluating training material.
+
+- TensorFlow remains Ori's primary model and the only language model in the production inference path.
+- Mentor is an advisor for training and evaluation; it does not replace Ori, serve user chats, or become a production runtime dependency.
+- Mentor must not receive production credentials, tool permissions, model-weight write access, or authority to promote a candidate.
+- Recommendations are independently checked against held-out benchmarks and the existing Ori quality gate. Ori's prior checkpoint remains intact unless a candidate passes.
+- The Mentor service can be shut down after its training/evaluation work; Ori must continue operating independently.
+
 ## Model boundary
 
 ```text
