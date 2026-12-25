@@ -13,7 +13,7 @@ export default async function HomePage() {
       <a className={styles.skipLink} href="#main-content">Skip to content</a>
       <header className={styles.header}>
         <Link href="/" className={styles.brand} aria-label="Ori Platform home">
-          <span className={styles.brandMark} aria-hidden="true">O</span>
+          <span className={styles.brandMark} aria-hidden="true"><span /></span>
           <span>ori <i>/</i> platform</span>
         </Link>
         <nav className={styles.navigation} aria-label="Main navigation">
@@ -50,7 +50,7 @@ export default async function HomePage() {
 
           <div className={styles.preview} aria-label="Preview of the Ori workspace">
             <div className={styles.previewTopbar}>
-              <div className={styles.previewBrand}><span className={styles.previewMark}>O</span> ori</div>
+              <div className={styles.previewBrand}><span className={styles.previewMark} aria-hidden="true"><span /></span> ori</div>
               <span className={styles.previewContext}>WORKSPACE PREVIEW</span>
             </div>
             <div className={styles.previewBody}>
