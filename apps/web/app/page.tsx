@@ -1,81 +1,114 @@
 import { redirect } from 'next/navigation'
 import { auth } from '@clerk/nextjs/server'
-import { ActionLink, FeatureCard, SectionHeading, SiteFrame } from '../components/public-site'
-import styles from '../components/public-site.module.css'
+import Link from 'next/link'
+import { SignInButton, SignUpButton } from '@clerk/nextjs'
+import styles from './platform-landing.module.css'
 
 export default async function HomePage() {
   const { userId } = await auth()
   if (userId) redirect('/chat')
 
   return (
-    <SiteFrame>
-      <main>
-        <section className={styles.homeHero}>
+    <main className={styles.page}>
+      <a className={styles.skipLink} href="#main-content">Skip to content</a>
+      <header className={styles.header}>
+        <Link href="/" className={styles.brand} aria-label="Ori Platform home">
+          <span className={styles.brandMark} aria-hidden="true">O</span>
+          <span>ori <i>/</i> platform</span>
+        </Link>
+        <nav className={styles.navigation} aria-label="Main navigation">
+          <a href="#workspace">Workspace</a>
+          <a href="#capabilities">Capabilities</a>
+          <Link href="/products">About the platform</Link>
+        </nav>
+        <div className={styles.headerActions}>
+          <SignInButton mode="redirect" forceRedirectUrl="/chat">
+            <button className={styles.signIn} type="button">Sign in</button>
+          </SignInButton>
+          <SignUpButton mode="redirect" forceRedirectUrl="/onboarding">
+            <button className={styles.headerCta} type="button">Create account <span aria-hidden="true">↗</span></button>
+          </SignUpButton>
+        </div>
+      </header>
+
+      <div id="main-content">
+        <section className={styles.hero} id="workspace">
           <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>A PLATFORM FOR WHAT'S NEXT</p>
-            <h1>Think clearly.<br />Build boldly.</h1>
-            <p>Ori brings conversation, coding, and creative work into one focused place — so an idea can move from the first question to something real.</p>
+            <p className={styles.eyebrow}><span /> YOUR WORKSPACE</p>
+            <h1>Room to think.<br /><em>Space to work.</em></h1>
+            <p className={styles.lede}>Ori is a focused workspace for conversations, ideas, and the work that grows from them. Start with a question, bring in your files, and keep the useful parts together.</p>
             <div className={styles.heroActions}>
-              <ActionLink href="/sign-up">Get started <span aria-hidden="true">↗</span></ActionLink>
-              <ActionLink href="/products" secondary>Explore Ori</ActionLink>
+              <SignUpButton mode="redirect" forceRedirectUrl="/onboarding">
+                <button className={styles.primaryCta} type="button">Get started <span aria-hidden="true">↗</span></button>
+              </SignUpButton>
+              <SignInButton mode="redirect" forceRedirectUrl="/chat">
+                <button className={styles.secondaryCta} type="button">Sign in to Ori</button>
+              </SignInButton>
             </div>
+            <p className={styles.note}>A practical workspace. Clear tools. Your work stays yours.</p>
           </div>
-          <aside className={styles.heroPath} aria-label="A typical path through Ori">
-            <div className={styles.heroPathHeader}>
-              <span>FROM QUESTION TO SOMETHING REAL</span>
-              <span>01 — 03</span>
+
+          <div className={styles.preview} aria-label="Preview of the Ori workspace">
+            <div className={styles.previewTopbar}>
+              <div className={styles.previewBrand}><span className={styles.previewMark}>O</span> ori</div>
+              <span className={styles.previewContext}>WORKSPACE PREVIEW</span>
             </div>
-            <ol className={styles.heroPathList}>
-              <li className={styles.heroPathItem}>
-                <span className={styles.heroPathNumber}>01</span>
-                <div className={styles.heroPathCopy}>
-                  <strong>Ask</strong>
-                  <p>Bring a question, a rough idea, or a problem you want to solve.</p>
+            <div className={styles.previewBody}>
+              <aside className={styles.previewSidebar}>
+                <div className={styles.previewNew}><b>＋</b> New chat</div>
+                <p>WORKSPACE</p>
+                <div className={styles.previewNavActive}><span>◌</span> Chat</div>
+                <p>RECENT</p>
+                <div className={styles.previewRecent}>Project notes</div>
+                <div className={styles.previewRecent}>Learning plan</div>
+                <div className={styles.previewRecent}>A new idea</div>
+                <div className={styles.previewAccount}><span /> Your account</div>
+              </aside>
+              <div className={styles.previewMain}>
+                <div className={styles.previewWelcome}>
+                  <span className={styles.previewEyebrow}>A PLACE TO BEGIN</span>
+                  <strong>What are you<br />working on?</strong>
+                  <p>Ask a question or bring an idea into focus.</p>
                 </div>
-                <span className={styles.heroPathArrow} aria-hidden="true">↗</span>
-              </li>
-              <li className={styles.heroPathItem}>
-                <span className={styles.heroPathNumber}>02</span>
-                <div className={styles.heroPathCopy}>
-                  <strong>Explore</strong>
-                  <p>Work through options and shape a direction worth pursuing.</p>
+                <div className={styles.previewComposer}>
+                  <span>Message Ori...</span>
+                  <span className={styles.previewSend}>↑</span>
                 </div>
-                <span className={styles.heroPathArrow} aria-hidden="true">↗</span>
-              </li>
-              <li className={styles.heroPathItem}>
-                <span className={styles.heroPathNumber}>03</span>
-                <div className={styles.heroPathCopy}>
-                  <strong>Make</strong>
-                  <p>Turn the idea into code, a plan, or something you can share.</p>
-                </div>
-                <span className={styles.heroPathArrow} aria-hidden="true">↗</span>
-              </li>
-            </ol>
-            <p className={styles.heroPathFoot}>Conversation, code, and creative work stay close together.</p>
-          </aside>
-        </section>
-        <section className={styles.homeBand}>
-          <div className={styles.bandInner}>
-            <div>
-              <p className={styles.eyebrow}>ONE PLACE, MANY DIRECTIONS</p>
-              <h2>Good ideas deserve room to grow.</h2>
+                <div className={styles.previewTools}><span>＋ Attach a file</span><span>Enter to send</span></div>
+              </div>
             </div>
-            <div><p>Some projects start with a question. Others start with a blank file, a sketch, or a problem that needs untangling. Ori is being built to support that whole journey without making the experience feel complicated.</p></div>
+            <div className={styles.previewCaption}><span /> A simple space for the work in front of you.</div>
           </div>
         </section>
-        <section className={styles.featureGrid}>
-          <SectionHeading eyebrow="EXPLORE ORI" title="A workspace that can move with your ideas." description="Start with the part of the work that matters today. Explore the wider Ori ecosystem as your project grows." />
-          <FeatureCard number="01 / PLATFORM" title="Ori Platform" description="A focused place to talk through ideas, learn, plan, and work with AI." href="/products" linkLabel="Explore the platform" />
-          <FeatureCard number="02 / BUILD" title="Developer tools" description="A separate developer workspace is taking shape for projects, models, tools, and integrations." href="/developers" linkLabel="Meet the developer platform" />
-          <FeatureCard number="03 / EXPERIMENT" title="Research & exploration" description="Follow the experiments and technical directions shaping what Ori could become." href="/research" linkLabel="Explore what we're exploring" />
-        </section>
-        <section className={styles.pageMain}>
-          <div className={styles.callout}>
-            <div><h2>Ready to get started?</h2><p>Step into the Ori workspace and see where your next idea goes.</p></div>
-            <ActionLink href="/sign-up">Create your account <span aria-hidden="true">↗</span></ActionLink>
+
+        <section className={styles.capabilities} id="capabilities">
+          <div className={styles.sectionIntro}>
+            <p className={styles.eyebrow}>BUILT AROUND THE WORK</p>
+            <h2>Useful things, kept in one place.</h2>
+            <p>No complicated product story. Just the core parts of a workspace designed to help you make progress.</p>
+          </div>
+          <div className={styles.capabilityGrid}>
+            <article className={styles.capabilityCard}>
+              <span className={styles.cardIndex}>01</span>
+              <div><h3>Conversations</h3><p>Work through questions and ideas in a focused, text-first chat.</p></div>
+            </article>
+            <article className={styles.capabilityCard}>
+              <span className={styles.cardIndex}>02</span>
+              <div><h3>Your files</h3><p>Attach relevant files to a conversation and keep the context close to the work.</p></div>
+            </article>
+            <article className={styles.capabilityCard}>
+              <span className={styles.cardIndex}>03</span>
+              <div><h3>Chat history</h3><p>Return to previous conversations without losing your place.</p></div>
+            </article>
           </div>
         </section>
-      </main>
-    </SiteFrame>
+      </div>
+
+      <footer className={styles.footer}>
+        <Link href="/" className={styles.footerBrand}>ori <i>/</i> platform</Link>
+        <span>Made for thinking, learning, and getting things done.</span>
+        <Link href="/products">Platform details ↗</Link>
+      </footer>
+    </main>
   )
 }
